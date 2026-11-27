@@ -135,7 +135,40 @@ long fs_max_file_blocks(const Disk *d)
  */
 void print_topic_extra(Disk *d)
 {
-    /* TODO: your topic's own extra output goes here. */
+    int per_block = d->block_size / d->ptr_size;
+    int table = fat_blocks(d);
+    const char *eq = "========================================================================";
+    const char *dash = "------------------------------------------------------------------------";
+
+    printf("%s\n  THE TABLE ITSELF\n%s\n", eq, eq);
+    printf("  One entry per disk block, %d bytes each, %d entries per block.\n",
+           d->ptr_size, per_block);
+    printf("  %d blocks on the volume, so the table occupies %d blocks\n",
+           d->nblocks, table);
+    printf("  (%.1f%% of the disk), allocated whether any file exists or not.\n",
+           100.0 * table / d->nblocks);
+    printf("  It lives at blocks %d..%d and is NOT freed when a file is deleted.\n",
+           d->fat_block, d->fat_block + table - 1);
+
+    printf("%s\n  COST TO REACH BLOCK k, against the linked allocation it replaces\n%s\n",
+           dash, dash);
+    printf("  %-10s %-6s %12s %12s %s\n",
+           "file", "blocks", "block 0", "last block", "linked would be");
+    printf("%s\n", dash);
+    for (int i = 0; i < MAX_FILES; i++) {
+        File *f = &d->file[i];
+        if (!f->in_use) continue;
+        printf("  %-10s %-6d %12d %12d %14d\n", f->name, f->nblocks,
+               accesses_for(d, f, 0), accesses_for(d, f, f->nblocks - 1),
+               f->nblocks);
+    }
+    printf("%s\n", dash);
+    printf("  Linked allocation would need one access per block of the chain.\n");
+    printf("  Here the chain is in the table, so a traversal reads table\n");
+    printf("  blocks instead of data blocks, and %d entries share each one.\n",
+           per_block);
+    printf("  A real system caches the table in memory and pays nothing at\n");
+    printf("  all, which is the whole point of moving the pointers out.\n\n");
 
     print_max_file_size(d);
     print_fragmentation(d);
