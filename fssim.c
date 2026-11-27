@@ -23,7 +23,7 @@
 #include "fslib.h"
 
 /* Put your method's name here. It appears in every heading. */
-const char *METHOD_NAME = "Contiguous allocation (the given worked example)";
+const char *METHOD_NAME = "File Allocation Table (FAT)";
 
 /* ===================================================================== */
 /*  THE WORKED EXAMPLE: contiguous allocation                             */
@@ -80,8 +80,10 @@ static int contig_map(Disk *d, const File *f, int logical)
  */
 int fs_allocate(Disk *d, File *f, int nblocks)
 {
-    /* TODO: replace this with your own method. */
-    return contig_allocate(d, f, nblocks);
+    if (alloc_fat(d) < 0 || alloc_data(d, f, nblocks) != 0)
+        return -1;
+    f->head = f->data[0];
+    return 0;
 }
 
 /*
@@ -96,8 +98,18 @@ int fs_allocate(Disk *d, File *f, int nblocks)
  */
 int fs_map(Disk *d, const File *f, int logical)
 {
-    /* TODO: replace this with your own method. */
-    return contig_map(d, f, logical);
+    int block = f->head;
+    int last_read = -1;
+
+    for (int i = 0; i < logical; i++) {
+        int table = fat_block_for(d, block);
+        if (table != last_read) {
+            disk_read(d, table);
+            last_read = table;
+        }
+        block = f->data[i + 1];
+    }
+    return disk_read(d, block);
 }
 
 /*
@@ -109,8 +121,6 @@ int fs_map(Disk *d, const File *f, int logical)
 long fs_max_file_blocks(const Disk *d)
 {
     (void)d;
-    /* Contiguous allocation needs only a start and a length, so the method
-     * itself imposes no ceiling; the disk does. */
     return -1;
 }
 
