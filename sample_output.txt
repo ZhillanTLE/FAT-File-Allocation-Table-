@@ -1,0 +1,1182 @@
+$ make clean && make
+rm -f fssim iolab disksched fs_report.csv iolab-out.dat iolab-sparse.dat \
+      iolab-hard.lnk iolab-sym.lnk
+gcc -Wall -Wextra -std=c11 -O2 -o fssim fssim.c fslib.c
+gcc -Wall -Wextra -std=c11 -O2 -o iolab iolab.c
+gcc -Wall -Wextra -std=c11 -O2 -o disksched disksched.c
+
+# ---- Part 1, on a native Linux path (/tmp/k) ----
+$ ./iolab
+========================================================================
+  iolab: real I/O and real file metadata, measured
+========================================================================
+
+  Calibrating against this file system
+  ----------------------------------------------------------------------------
+    cost of one write() system call   2.010 us
+    payload chosen                    262144 bytes (256 KiB)
+
+  Writing 262144 bytes (256 KiB) four different ways
+  ----------------------------------------------------------------------------
+    method                                 elapsed  write() calls  
+  ----------------------------------------------------------------------------
+    stdio fputc, default buffer            2.28 ms      see note  ~32, hidden inside stdio (BUFSIZ=8192)
+    stdio fputc, 64 KiB buffer             2.10 ms      see note  ~4, hidden inside stdio (64 KiB buffer)
+    write() one byte at a time           536.54 ms        262144  one per byte
+    write() in 64 KiB blocks               1.56 ms             4  one per 64 KiB
+  ----------------------------------------------------------------------------
+    The bytes written are identical in all four cases. Only the
+    number of trips into the kernel changed. That is what the
+    kernel I/O subsystem's buffering is for.
+    Check the real counts yourself:  strace -c -e trace=write ./iolab
+
+  File metadata: what the directory entry and inode hold
+  ----------------------------------------------------------------------------
+    the file we wrote      iolab-out.dat   
+        inode number        160215
+        hard links          1
+        size (st_size)      262144 bytes
+        allocated           512 blocks of 512 B = 262144 bytes
+        block size hint     4096 bytes
+
+    A SPARSE FILE: seek to 8 MiB - 1, write a single byte
+
+    sparse file            iolab-sparse.dat
+        inode number        160216
+        hard links          1
+        size (st_size)      8388608 bytes
+        allocated           8 blocks of 512 B = 4096 bytes
+        block size hint     4096 bytes
+
+        ^ it reports 8 MiB of size while occupying almost no
+          blocks. The gap is a HOLE: logical blocks with no
+          physical block behind them. Reading a hole returns
+          zeroes without any disk access at all.
+
+    HARD LINK against SYMBOLIC LINK
+
+    original               iolab-out.dat   
+        inode number        160215
+        hard links          2
+        size (st_size)      262144 bytes
+        allocated           512 blocks of 512 B = 262144 bytes
+        block size hint     4096 bytes
+
+    hard link              iolab-hard.lnk  
+        inode number        160215
+        hard links          2
+        size (st_size)      262144 bytes
+        allocated           512 blocks of 512 B = 262144 bytes
+        block size hint     4096 bytes
+
+    symbolic link          iolab-sym.lnk   
+        inode number        160217
+        hard links          1
+        size (st_size)      13 bytes
+        allocated           0 blocks of 512 B = 0 bytes
+        block size hint     4096 bytes
+        symlink target      iolab-out.dat
+
+        ^ the hard link has the SAME inode number as the original
+          and the link count of both went up to 2: one file, two
+          names. The symbolic link has its OWN inode, a size of
+          just the length of the path it holds, and it would
+          dangle if the original were deleted.
+
+========================================================================
+  Part 3 simulates the mapping from logical block to physical
+  block. The sparse file above is that mapping in the real
+  kernel, and the reason a file is not just a run of bytes.
+========================================================================
+
+# ---- Part 1 again, on a Windows drive mounted into the Linux VM (/winmnt) ----
+$ ./iolab
+========================================================================
+  iolab: real I/O and real file metadata, measured
+========================================================================
+
+  Calibrating against this file system
+  ----------------------------------------------------------------------------
+    cost of one write() system call   862.856 us
+    payload chosen                    2048 bytes (2 KiB)
+
+    NOTE: that is very slow for a single system call. You are
+    almost certainly running on a Windows drive mounted into
+    WSL (a /mnt/c path), where every system call crosses
+    between Linux and Windows. On a native Linux file system
+    the same call costs well under a microsecond.
+    The comparison below is still valid, but for figures that
+    reflect the kernel rather than the mount, copy this kit to
+    a native Linux path and run it there. Report both if you
+    can: the gap is itself the lesson.
+
+  Writing 2048 bytes (2 KiB) four different ways
+  ----------------------------------------------------------------------------
+    method                                 elapsed  write() calls  
+  ----------------------------------------------------------------------------
+    stdio fputc, default buffer            2.11 ms      see note  ~1, hidden inside stdio (BUFSIZ=8192)
+    stdio fputc, 64 KiB buffer             1.92 ms      see note  ~1, hidden inside stdio (64 KiB buffer)
+    write() one byte at a time          1851.79 ms          2048  one per byte
+    write() in 64 KiB blocks               1.35 ms             1  one per 64 KiB
+  ----------------------------------------------------------------------------
+    The bytes written are identical in all four cases. Only the
+    number of trips into the kernel changed. That is what the
+    kernel I/O subsystem's buffering is for.
+    Check the real counts yourself:  strace -c -e trace=write ./iolab
+
+  File metadata: what the directory entry and inode hold
+  ----------------------------------------------------------------------------
+    the file we wrote      iolab-out.dat   
+        inode number        3940649674785378
+        hard links          1
+        size (st_size)      2048 bytes
+        allocated           8 blocks of 512 B = 4096 bytes
+        block size hint     4096 bytes
+
+    A SPARSE FILE: seek to 8 MiB - 1, write a single byte
+
+    sparse file            iolab-sparse.dat
+        inode number        3377699721364225
+        hard links          1
+        size (st_size)      8388608 bytes
+        allocated           16384 blocks of 512 B = 8388608 bytes
+        block size hint     4096 bytes
+
+        ^ it reports 8 MiB of size while occupying almost no
+          blocks. The gap is a HOLE: logical blocks with no
+          physical block behind them. Reading a hole returns
+          zeroes without any disk access at all.
+
+    HARD LINK against SYMBOLIC LINK
+
+    original               iolab-out.dat   
+        inode number        3940649674785378
+        hard links          2
+        size (st_size)      2048 bytes
+        allocated           8 blocks of 512 B = 4096 bytes
+        block size hint     4096 bytes
+
+    hard link              iolab-hard.lnk  
+        inode number        3940649674785378
+        hard links          2
+        size (st_size)      2048 bytes
+        allocated           8 blocks of 512 B = 4096 bytes
+        block size hint     4096 bytes
+
+    symbolic link          iolab-sym.lnk   
+        inode number        4222124651496203
+        hard links          1
+        size (st_size)      13 bytes
+        allocated           0 blocks of 512 B = 0 bytes
+        block size hint     4096 bytes
+        symlink target      iolab-out.dat
+
+        ^ the hard link has the SAME inode number as the original
+          and the link count of both went up to 2: one file, two
+          names. The symbolic link has its OWN inode, a size of
+          just the length of the path it holds, and it would
+          dangle if the original were deleted.
+
+========================================================================
+  Part 3 simulates the mapping from logical block to physical
+  block. The sparse file above is that mapping in the real
+  kernel, and the reason a file is not just a run of bytes.
+========================================================================
+
+$ ./disksched requests/ex1-lecture.txt
+========================================================================
+  Disk scheduling: ex1-lecture.txt
+========================================================================
+  cylinders        : 0 to 199
+  head starts at   : 53
+  current direction: assumed downward (no 'previous' given)
+  request queue    : 98 183 37 122 14 124 65 67
+========================================================================
+
+  Total head movement, in cylinders, for BOTH starting directions
+  ----------------------------------------------------------------------
+              head moving    head moving   
+  algorithm     DOWN first       UP first   note
+  ----------------------------------------------------------------------
+  FCFS                640            640   direction makes no difference
+  SSTF                236            236   direction makes no difference
+  SCAN                236            331   
+  LOOK                208            299   
+  C-SCAN              386            382   the wrap-around dominates
+  C-LOOK              326            322   the wrap-around dominates
+  ----------------------------------------------------------------------
+  FCFS and SSTF never reverse on purpose, so direction cannot
+  change their answer. The other four are all defined in terms
+  of a direction, so it changes everything.
+
+  The service order, for the direction above (downward)
+  ----------------------------------------------------------------------
+  FCFS     total  640
+           53 -> 98 -> 183 -> 37 -> 122 -> 14 -> 124 -> 65 -> 67
+  SSTF     total  236
+           53 -> 65 -> 67 -> 37 -> 14 -> 98 -> 122 -> 124 -> 183
+  SCAN     total  236
+           53 -> 37 -> 14 -> 0 -> 65 -> 67 -> 98 -> 122 -> 124 -> 183
+  LOOK     total  208
+           53 -> 37 -> 14 -> 65 -> 67 -> 98 -> 122 -> 124 -> 183
+  C-SCAN   total  386  (187 without the wrap-around seek)
+           53 -> 37 -> 14 -> 0 -> 199 -> 183 -> 124 -> 122 -> 98 -> 67 -> 65
+  C-LOOK   total  326  (157 without the wrap-around seek)
+           53 -> 37 -> 14 -> 183 -> 124 -> 122 -> 98 -> 67 -> 65
+  ----------------------------------------------------------------------
+  C-SCAN and C-LOOK include one seek across the disk that
+  services no request. Textbooks differ on whether to count it,
+  so both figures are shown. The lecture slides quote both.
+========================================================================
+
+$ ./disksched requests/ex2-exercise.txt
+========================================================================
+  Disk scheduling: ex2-exercise.txt
+========================================================================
+  cylinders        : 0 to 199
+  head starts at   : 80
+  previous request : 95
+  current direction: downward, because the previous request was higher
+  request queue    : 145 32 110 18 175 64 150 42
+========================================================================
+
+  Total head movement, in cylinders, for BOTH starting directions
+  ----------------------------------------------------------------------
+              head moving    head moving   
+  algorithm     DOWN first       UP first   note
+  ----------------------------------------------------------------------
+  FCFS                810            810   direction makes no difference
+  SSTF                219            219   direction makes no difference
+  SCAN                255            300   
+  LOOK                219            252   
+  C-SCAN              368            382   the wrap-around dominates
+  C-LOOK              284            298   the wrap-around dominates
+  ----------------------------------------------------------------------
+  FCFS and SSTF never reverse on purpose, so direction cannot
+  change their answer. The other four are all defined in terms
+  of a direction, so it changes everything.
+
+  The service order, for the direction above (downward)
+  ----------------------------------------------------------------------
+  FCFS     total  810
+           80 -> 145 -> 32 -> 110 -> 18 -> 175 -> 64 -> 150 -> 42
+  SSTF     total  219
+           80 -> 64 -> 42 -> 32 -> 18 -> 110 -> 145 -> 150 -> 175
+  SCAN     total  255
+           80 -> 64 -> 42 -> 32 -> 18 -> 0 -> 110 -> 145 -> 150 -> 175
+  LOOK     total  219
+           80 -> 64 -> 42 -> 32 -> 18 -> 110 -> 145 -> 150 -> 175
+  C-SCAN   total  368  (169 without the wrap-around seek)
+           80 -> 64 -> 42 -> 32 -> 18 -> 0 -> 199 -> 175 -> 150 -> 145 -> 110
+  C-LOOK   total  284  (127 without the wrap-around seek)
+           80 -> 64 -> 42 -> 32 -> 18 -> 175 -> 150 -> 145 -> 110
+  ----------------------------------------------------------------------
+  C-SCAN and C-LOOK include one seek across the disk that
+  services no request. Textbooks differ on whether to count it,
+  so both figures are shown. The lecture slides quote both.
+========================================================================
+
+$ ./fssim workloads/w1-basic.txt
+========================================================================
+  File Allocation Table (FAT)
+  workload   : workloads/w1-basic.txt
+  disk       : 64 blocks of 64 bytes  (4 KiB total)
+  pointer    : 4 bytes, so 16 pointers fit in one block
+========================================================================
+
+Disk map   '.' free   A-P a file's data   a-p that file's metadata   '#' FAT
+
+    0: ####AAAA AAAABBBB BCCCCCCC CCCCC... 
+   32: ........ ........ ........ ........ 
+
+------------------------------------------------------------------------
+  file      blks  start  meta  disk accesses: first / middle / last   seq   rnd
+------------------------------------------------------------------------
+  A            8      4     0           1        2      2      15    15
+  B            5     12     0           1        2      2       9     9
+  C           12     17     0           1        2      2      23    23
+------------------------------------------------------------------------
+  TOTAL       25            0                                  47    47
+------------------------------------------------------------------------
+
+========================================================================
+  THE TABLE ITSELF
+========================================================================
+  One entry per disk block, 4 bytes each, 16 entries per block.
+  64 blocks on the volume, so the table occupies 4 blocks
+  (6.2% of the disk), allocated whether any file exists or not.
+  It lives at blocks 0..3 and is NOT freed when a file is deleted.
+------------------------------------------------------------------------
+  COST TO REACH BLOCK k, against the linked allocation it replaces
+------------------------------------------------------------------------
+  file       blocks      block 0   last block linked would be
+------------------------------------------------------------------------
+  A          8                 1            2              8
+  B          5                 1            2              5
+  C          12                1            2             12
+------------------------------------------------------------------------
+  Linked allocation would need one access per block of the chain.
+  Here the chain is in the table, so a traversal reads table
+  blocks instead of data blocks, and 16 entries share each one.
+  A real system caches the table in memory and pays nothing at
+  all, which is the whole point of moving the pointers out.
+
+------------------------------------------------------------------------
+  ADDRESSING LIMIT OF THIS METHOD
+------------------------------------------------------------------------
+  Block size 64 bytes, pointer 4 bytes, so 16 pointers per block.
+  Maximum file size         : no limit from the method itself
+------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+  SPACE
+------------------------------------------------------------------------
+  Blocks on the disk        : 64
+  In use                    : 29  (45.3%)
+  Free                      : 35
+  Largest contiguous run    : 35
+  Free but unusable for one contiguous file of 35 blocks: 0
+
+  A method that needs contiguous space can only use the largest
+  run, so 0 of those 35 free blocks are external fragmentation
+  as far as contiguous allocation is concerned. A method that can
+  scatter its blocks can use all 35.
+------------------------------------------------------------------------
+
+========================================================================
+  File Allocation Table (FAT)  vs  CONTIGUOUS ALLOCATION
+  workloads/w1-basic.txt
+========================================================================
+                                       contiguous      yours      diff
+------------------------------------------------------------------------
+  files successfully placed                     3          3        +0
+  files that could NOT be placed                0          0        +0
+  data blocks used                             25         25        +0
+  metadata blocks used                          0          4        +4
+------------------------------------------------------------------------
+  accesses, first block of each file            3          3        +0
+  accesses, middle block                        3          6        +3
+  accesses, last block                          3          6        +3
+  accesses, full sequential read               25         47       +22
+  accesses, random pattern                     25         47       +22
+------------------------------------------------------------------------
+  largest free run left                        39         35        -4
+------------------------------------------------------------------------
+  Your method needs 22 MORE accesses than contiguous for a full
+  sequential read, on the same 25 data blocks. Say what buys
+  that cost.
+========================================================================
+
+Wrote fs_report.csv
+
+$ ./fssim workloads/w2-frag.txt
+========================================================================
+  File Allocation Table (FAT)
+  workload   : workloads/w2-frag.txt
+  disk       : 64 blocks of 64 bytes  (4 KiB total)
+  pointer    : 4 bytes, so 16 pointers fit in one block
+========================================================================
+
+Disk map   '.' free   A-P a file's data   a-p that file's metadata   '#' FAT
+
+    0: ####AAAA AAAAAABB BBBBBBBB CCCCCCCC 
+   32: CCBBDDDD DDDDEEEE EEEEEEDD DD...... 
+
+------------------------------------------------------------------------
+  file      blks  start  meta  disk accesses: first / middle / last   seq   rnd
+------------------------------------------------------------------------
+  A           10      4     0           1        2      2      19    19
+  F           12     14     0           1        3      4      33    33
+  C           10     24     0           1        2      3      20    22
+  G           12     36     0           1        2      3      26    26
+  E           10     44     0           1        3      3      24    26
+------------------------------------------------------------------------
+  TOTAL       54            0                                 122   126
+------------------------------------------------------------------------
+
+========================================================================
+  THE TABLE ITSELF
+========================================================================
+  One entry per disk block, 4 bytes each, 16 entries per block.
+  64 blocks on the volume, so the table occupies 4 blocks
+  (6.2% of the disk), allocated whether any file exists or not.
+  It lives at blocks 0..3 and is NOT freed when a file is deleted.
+------------------------------------------------------------------------
+  COST TO REACH BLOCK k, against the linked allocation it replaces
+------------------------------------------------------------------------
+  file       blocks      block 0   last block linked would be
+------------------------------------------------------------------------
+  A          10                1            2             10
+  F          12                1            4             12
+  C          10                1            3             10
+  G          12                1            3             12
+  E          10                1            3             10
+------------------------------------------------------------------------
+  Linked allocation would need one access per block of the chain.
+  Here the chain is in the table, so a traversal reads table
+  blocks instead of data blocks, and 16 entries share each one.
+  A real system caches the table in memory and pays nothing at
+  all, which is the whole point of moving the pointers out.
+
+------------------------------------------------------------------------
+  ADDRESSING LIMIT OF THIS METHOD
+------------------------------------------------------------------------
+  Block size 64 bytes, pointer 4 bytes, so 16 pointers per block.
+  Maximum file size         : no limit from the method itself
+------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+  SPACE
+------------------------------------------------------------------------
+  Blocks on the disk        : 64
+  In use                    : 58  (90.6%)
+  Free                      : 6
+  Largest contiguous run    : 6
+  Free but unusable for one contiguous file of 6 blocks: 0
+
+  A method that needs contiguous space can only use the largest
+  run, so 0 of those 6 free blocks are external fragmentation
+  as far as contiguous allocation is concerned. A method that can
+  scatter its blocks can use all 6.
+------------------------------------------------------------------------
+
+  create G      12 blocks : FAILED, not enough room
+========================================================================
+  File Allocation Table (FAT)  vs  CONTIGUOUS ALLOCATION
+  workloads/w2-frag.txt
+========================================================================
+                                       contiguous      yours      diff
+------------------------------------------------------------------------
+  files successfully placed                     4          5        +1
+  files that could NOT be placed                1          0        -1
+  data blocks used                             42         54       +12
+  metadata blocks used                          0          4        +4
+------------------------------------------------------------------------
+  accesses, first block of each file            4          5        +1
+  accesses, middle block                        4         12        +8
+  accesses, last block                          4         15       +11
+  accesses, full sequential read               42        122       +80
+  accesses, random pattern                     42        126       +84
+------------------------------------------------------------------------
+  largest free run left                        10          6        -4
+------------------------------------------------------------------------
+  Contiguous allocation could not place 1 file(s) that your
+  method placed. That is external fragmentation, and it is the
+  headline result on this workload.
+  The two methods placed DIFFERENT numbers of files (5 against
+  4), so the access totals above count different work and are
+  NOT comparable. Compare accesses per data block instead:
+      contiguous 1.00   yours 2.26   per block, sequential
+========================================================================
+
+Wrote fs_report.csv
+
+$ ./fssim workloads/w3-big.txt
+========================================================================
+  File Allocation Table (FAT)
+  workload   : workloads/w3-big.txt
+  disk       : 64 blocks of 64 bytes  (4 KiB total)
+  pointer    : 4 bytes, so 16 pointers fit in one block
+========================================================================
+
+Disk map   '.' free   A-P a file's data   a-p that file's metadata   '#' FAT
+
+    0: ####AAAA AAAAAAAA AAAAAAAA BBBBBBBB 
+   32: BBBBBBBB BBBBCCCC ........ ........ 
+
+------------------------------------------------------------------------
+  file      blks  start  meta  disk accesses: first / middle / last   seq   rnd
+------------------------------------------------------------------------
+  BIG1        20      4     0           1        2      3      46    47
+  BIG2        20     24     0           1        3      3      50    54
+  SMALL        4     44     0           1        2      2       7     7
+------------------------------------------------------------------------
+  TOTAL       44            0                                 103   108
+------------------------------------------------------------------------
+
+========================================================================
+  THE TABLE ITSELF
+========================================================================
+  One entry per disk block, 4 bytes each, 16 entries per block.
+  64 blocks on the volume, so the table occupies 4 blocks
+  (6.2% of the disk), allocated whether any file exists or not.
+  It lives at blocks 0..3 and is NOT freed when a file is deleted.
+------------------------------------------------------------------------
+  COST TO REACH BLOCK k, against the linked allocation it replaces
+------------------------------------------------------------------------
+  file       blocks      block 0   last block linked would be
+------------------------------------------------------------------------
+  BIG1       20                1            3             20
+  BIG2       20                1            3             20
+  SMALL      4                 1            2              4
+------------------------------------------------------------------------
+  Linked allocation would need one access per block of the chain.
+  Here the chain is in the table, so a traversal reads table
+  blocks instead of data blocks, and 16 entries share each one.
+  A real system caches the table in memory and pays nothing at
+  all, which is the whole point of moving the pointers out.
+
+------------------------------------------------------------------------
+  ADDRESSING LIMIT OF THIS METHOD
+------------------------------------------------------------------------
+  Block size 64 bytes, pointer 4 bytes, so 16 pointers per block.
+  Maximum file size         : no limit from the method itself
+------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+  SPACE
+------------------------------------------------------------------------
+  Blocks on the disk        : 64
+  In use                    : 48  (75.0%)
+  Free                      : 16
+  Largest contiguous run    : 16
+  Free but unusable for one contiguous file of 16 blocks: 0
+
+  A method that needs contiguous space can only use the largest
+  run, so 0 of those 16 free blocks are external fragmentation
+  as far as contiguous allocation is concerned. A method that can
+  scatter its blocks can use all 16.
+------------------------------------------------------------------------
+
+========================================================================
+  File Allocation Table (FAT)  vs  CONTIGUOUS ALLOCATION
+  workloads/w3-big.txt
+========================================================================
+                                       contiguous      yours      diff
+------------------------------------------------------------------------
+  files successfully placed                     3          3        +0
+  files that could NOT be placed                0          0        +0
+  data blocks used                             44         44        +0
+  metadata blocks used                          0          4        +4
+------------------------------------------------------------------------
+  accesses, first block of each file            3          3        +0
+  accesses, middle block                        3          7        +4
+  accesses, last block                          3          8        +5
+  accesses, full sequential read               44        103       +59
+  accesses, random pattern                     44        108       +64
+------------------------------------------------------------------------
+  largest free run left                        20         16        -4
+------------------------------------------------------------------------
+  Your method needs 59 MORE accesses than contiguous for a full
+  sequential read, on the same 44 data blocks. Say what buys
+  that cost.
+========================================================================
+
+Wrote fs_report.csv
+
+$ ./fssim workloads/w4-many.txt
+========================================================================
+  File Allocation Table (FAT)
+  workload   : workloads/w4-many.txt
+  disk       : 64 blocks of 64 bytes  (4 KiB total)
+  pointer    : 4 bytes, so 16 pointers fit in one block
+========================================================================
+
+Disk map   '.' free   A-P a file's data   a-p that file's metadata   '#' FAT
+
+    0: ####AAAB BBCCCDDD EEEFFFGG GHHHIIIJ 
+   32: JJ...... ........ ........ ........ 
+
+------------------------------------------------------------------------
+  file      blks  start  meta  disk accesses: first / middle / last   seq   rnd
+------------------------------------------------------------------------
+  F1           3      4     0           1        2      2       5     5
+  F2           3      7     0           1        2      2       5     5
+  F3           3     10     0           1        2      2       5     5
+  F4           3     13     0           1        2      2       5     5
+  F5           3     16     0           1        2      2       5     5
+  F6           3     19     0           1        2      2       5     5
+  F7           3     22     0           1        2      2       5     5
+  F8           3     25     0           1        2      2       5     5
+  F9           3     28     0           1        2      2       5     5
+  F10          3     31     0           1        2      3       6     5
+------------------------------------------------------------------------
+  TOTAL       30            0                                  51    50
+------------------------------------------------------------------------
+
+========================================================================
+  THE TABLE ITSELF
+========================================================================
+  One entry per disk block, 4 bytes each, 16 entries per block.
+  64 blocks on the volume, so the table occupies 4 blocks
+  (6.2% of the disk), allocated whether any file exists or not.
+  It lives at blocks 0..3 and is NOT freed when a file is deleted.
+------------------------------------------------------------------------
+  COST TO REACH BLOCK k, against the linked allocation it replaces
+------------------------------------------------------------------------
+  file       blocks      block 0   last block linked would be
+------------------------------------------------------------------------
+  F1         3                 1            2              3
+  F2         3                 1            2              3
+  F3         3                 1            2              3
+  F4         3                 1            2              3
+  F5         3                 1            2              3
+  F6         3                 1            2              3
+  F7         3                 1            2              3
+  F8         3                 1            2              3
+  F9         3                 1            2              3
+  F10        3                 1            3              3
+------------------------------------------------------------------------
+  Linked allocation would need one access per block of the chain.
+  Here the chain is in the table, so a traversal reads table
+  blocks instead of data blocks, and 16 entries share each one.
+  A real system caches the table in memory and pays nothing at
+  all, which is the whole point of moving the pointers out.
+
+------------------------------------------------------------------------
+  ADDRESSING LIMIT OF THIS METHOD
+------------------------------------------------------------------------
+  Block size 64 bytes, pointer 4 bytes, so 16 pointers per block.
+  Maximum file size         : no limit from the method itself
+------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+  SPACE
+------------------------------------------------------------------------
+  Blocks on the disk        : 64
+  In use                    : 34  (53.1%)
+  Free                      : 30
+  Largest contiguous run    : 30
+  Free but unusable for one contiguous file of 30 blocks: 0
+
+  A method that needs contiguous space can only use the largest
+  run, so 0 of those 30 free blocks are external fragmentation
+  as far as contiguous allocation is concerned. A method that can
+  scatter its blocks can use all 30.
+------------------------------------------------------------------------
+
+========================================================================
+  File Allocation Table (FAT)  vs  CONTIGUOUS ALLOCATION
+  workloads/w4-many.txt
+========================================================================
+                                       contiguous      yours      diff
+------------------------------------------------------------------------
+  files successfully placed                    10         10        +0
+  files that could NOT be placed                0          0        +0
+  data blocks used                             30         30        +0
+  metadata blocks used                          0          4        +4
+------------------------------------------------------------------------
+  accesses, first block of each file           10         10        +0
+  accesses, middle block                       10         20       +10
+  accesses, last block                         10         21       +11
+  accesses, full sequential read               30         51       +21
+  accesses, random pattern                     30         50       +20
+------------------------------------------------------------------------
+  largest free run left                        34         30        -4
+------------------------------------------------------------------------
+  Your method needs 21 MORE accesses than contiguous for a full
+  sequential read, on the same 30 data blocks. Say what buys
+  that cost.
+========================================================================
+
+Wrote fs_report.csv
+
+$ ./fssim workloads/w5-edge.txt
+========================================================================
+  File Allocation Table (FAT)
+  workload   : workloads/w5-edge.txt
+  disk       : 64 blocks of 64 bytes  (4 KiB total)
+  pointer    : 4 bytes, so 16 pointers fit in one block
+========================================================================
+
+Disk map   '.' free   A-P a file's data   a-p that file's metadata   '#' FAT
+
+    0: ####ABCD DDDDDDDD DDDDDDDE EEEEEEEE 
+   32: EEEEEEEE B....... ........ ........ 
+
+------------------------------------------------------------------------
+  file      blks  start  meta  disk accesses: first / middle / last   seq   rnd
+------------------------------------------------------------------------
+  X            1      4     0           1        1      1       1     1
+  TINY         2      5     0           1        2      2       3     2
+  Z            1      6     0           1        1      1       1     1
+  EXACT16     16      7     0           1        2      3      37    35
+  OVER17      17     23     0           1        2      3      40    41
+------------------------------------------------------------------------
+  TOTAL       37            0                                  82    80
+------------------------------------------------------------------------
+
+========================================================================
+  THE TABLE ITSELF
+========================================================================
+  One entry per disk block, 4 bytes each, 16 entries per block.
+  64 blocks on the volume, so the table occupies 4 blocks
+  (6.2% of the disk), allocated whether any file exists or not.
+  It lives at blocks 0..3 and is NOT freed when a file is deleted.
+------------------------------------------------------------------------
+  COST TO REACH BLOCK k, against the linked allocation it replaces
+------------------------------------------------------------------------
+  file       blocks      block 0   last block linked would be
+------------------------------------------------------------------------
+  X          1                 1            1              1
+  TINY       2                 1            2              2
+  Z          1                 1            1              1
+  EXACT16    16                1            3             16
+  OVER17     17                1            3             17
+------------------------------------------------------------------------
+  Linked allocation would need one access per block of the chain.
+  Here the chain is in the table, so a traversal reads table
+  blocks instead of data blocks, and 16 entries share each one.
+  A real system caches the table in memory and pays nothing at
+  all, which is the whole point of moving the pointers out.
+
+------------------------------------------------------------------------
+  ADDRESSING LIMIT OF THIS METHOD
+------------------------------------------------------------------------
+  Block size 64 bytes, pointer 4 bytes, so 16 pointers per block.
+  Maximum file size         : no limit from the method itself
+------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+  SPACE
+------------------------------------------------------------------------
+  Blocks on the disk        : 64
+  In use                    : 41  (64.1%)
+  Free                      : 23
+  Largest contiguous run    : 23
+  Free but unusable for one contiguous file of 23 blocks: 0
+
+  A method that needs contiguous space can only use the largest
+  run, so 0 of those 23 free blocks are external fragmentation
+  as far as contiguous allocation is concerned. A method that can
+  scatter its blocks can use all 23.
+------------------------------------------------------------------------
+
+========================================================================
+  File Allocation Table (FAT)  vs  CONTIGUOUS ALLOCATION
+  workloads/w5-edge.txt
+========================================================================
+                                       contiguous      yours      diff
+------------------------------------------------------------------------
+  files successfully placed                     5          5        +0
+  files that could NOT be placed                0          0        +0
+  data blocks used                             37         37        +0
+  metadata blocks used                          0          4        +4
+------------------------------------------------------------------------
+  accesses, first block of each file            5          5        +0
+  accesses, middle block                        5          8        +3
+  accesses, last block                          5         10        +5
+  accesses, full sequential read               37         82       +45
+  accesses, random pattern                     37         80       +43
+------------------------------------------------------------------------
+  largest free run left                        26         23        -3
+------------------------------------------------------------------------
+  Your method needs 45 MORE accesses than contiguous for a full
+  sequential read, on the same 37 data blocks. Say what buys
+  that cost.
+========================================================================
+
+Wrote fs_report.csv
+
+$ ./fssim workloads/w1-basic.txt -s 4096 -p 4
+========================================================================
+  File Allocation Table (FAT)
+  workload   : workloads/w1-basic.txt
+  disk       : 64 blocks of 4096 bytes  (256 KiB total)
+  pointer    : 4 bytes, so 1024 pointers fit in one block
+========================================================================
+
+Disk map   '.' free   A-P a file's data   a-p that file's metadata   '#' FAT
+
+    0: #AAAAAAA ABBBBBCC CCCCCCCC CC...... 
+   32: ........ ........ ........ ........ 
+
+------------------------------------------------------------------------
+  file      blks  start  meta  disk accesses: first / middle / last   seq   rnd
+------------------------------------------------------------------------
+  A            8      1     0           1        2      2      15    15
+  B            5      9     0           1        2      2       9     9
+  C           12     14     0           1        2      2      23    23
+------------------------------------------------------------------------
+  TOTAL       25            0                                  47    47
+------------------------------------------------------------------------
+
+========================================================================
+  THE TABLE ITSELF
+========================================================================
+  One entry per disk block, 4 bytes each, 1024 entries per block.
+  64 blocks on the volume, so the table occupies 1 blocks
+  (1.6% of the disk), allocated whether any file exists or not.
+  It lives at blocks 0..0 and is NOT freed when a file is deleted.
+------------------------------------------------------------------------
+  COST TO REACH BLOCK k, against the linked allocation it replaces
+------------------------------------------------------------------------
+  file       blocks      block 0   last block linked would be
+------------------------------------------------------------------------
+  A          8                 1            2              8
+  B          5                 1            2              5
+  C          12                1            2             12
+------------------------------------------------------------------------
+  Linked allocation would need one access per block of the chain.
+  Here the chain is in the table, so a traversal reads table
+  blocks instead of data blocks, and 1024 entries share each one.
+  A real system caches the table in memory and pays nothing at
+  all, which is the whole point of moving the pointers out.
+
+------------------------------------------------------------------------
+  ADDRESSING LIMIT OF THIS METHOD
+------------------------------------------------------------------------
+  Block size 4096 bytes, pointer 4 bytes, so 1024 pointers per block.
+  Maximum file size         : no limit from the method itself
+------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+  SPACE
+------------------------------------------------------------------------
+  Blocks on the disk        : 64
+  In use                    : 26  (40.6%)
+  Free                      : 38
+  Largest contiguous run    : 38
+  Free but unusable for one contiguous file of 38 blocks: 0
+
+  A method that needs contiguous space can only use the largest
+  run, so 0 of those 38 free blocks are external fragmentation
+  as far as contiguous allocation is concerned. A method that can
+  scatter its blocks can use all 38.
+------------------------------------------------------------------------
+
+========================================================================
+  File Allocation Table (FAT)  vs  CONTIGUOUS ALLOCATION
+  workloads/w1-basic.txt
+========================================================================
+                                       contiguous      yours      diff
+------------------------------------------------------------------------
+  files successfully placed                     3          3        +0
+  files that could NOT be placed                0          0        +0
+  data blocks used                             25         25        +0
+  metadata blocks used                          0          1        +1
+------------------------------------------------------------------------
+  accesses, first block of each file            3          3        +0
+  accesses, middle block                        3          6        +3
+  accesses, last block                          3          6        +3
+  accesses, full sequential read               25         47       +22
+  accesses, random pattern                     25         47       +22
+------------------------------------------------------------------------
+  largest free run left                        39         38        -1
+------------------------------------------------------------------------
+  Your method needs 22 MORE accesses than contiguous for a full
+  sequential read, on the same 25 data blocks. Say what buys
+  that cost.
+========================================================================
+
+Wrote fs_report.csv
+
+$ ./fssim workloads/w1-basic.txt -v
+========================================================================
+  File Allocation Table (FAT)
+  workload   : workloads/w1-basic.txt
+  disk       : 64 blocks of 64 bytes  (4 KiB total)
+  pointer    : 4 bytes, so 16 pointers fit in one block
+========================================================================
+
+Running the workload
+
+  create A, 8 blocks
+      FAT at blocks 0..3 (4 blocks, volume-wide)
+      data blocks: 4 5 6 7 8 9 10 11
+  create B, 5 blocks
+      data blocks: 12 13 14 15 16
+  create C, 12 blocks
+      data blocks: 17 18 19 20 21 22 23 24 25 26 27 28
+
+Disk map   '.' free   A-P a file's data   a-p that file's metadata   '#' FAT
+
+    0: ####AAAA AAAABBBB BCCCCCCC CCCCC... 
+   32: ........ ........ ........ ........ 
+
+------------------------------------------------------------------------
+  file      blks  start  meta  disk accesses: first / middle / last   seq   rnd
+------------------------------------------------------------------------
+        read block   4 (data)
+        read block   0 (metadata)
+        read block   8 (data)
+        read block   0 (metadata)
+        read block  11 (data)
+        read block   4 (data)
+        read block   0 (metadata)
+        read block   5 (data)
+        read block   0 (metadata)
+        read block   6 (data)
+        read block   0 (metadata)
+        read block   7 (data)
+        read block   0 (metadata)
+        read block   8 (data)
+        read block   0 (metadata)
+        read block   9 (data)
+        read block   0 (metadata)
+        read block  10 (data)
+        read block   0 (metadata)
+        read block  11 (data)
+        read block   0 (metadata)
+        read block   8 (data)
+        read block   0 (metadata)
+        read block  10 (data)
+        read block   0 (metadata)
+        read block  10 (data)
+        read block   0 (metadata)
+        read block   5 (data)
+        read block   0 (metadata)
+        read block  10 (data)
+        read block   0 (metadata)
+        read block   5 (data)
+        read block   0 (metadata)
+        read block  11 (data)
+        read block   4 (data)
+  A            8      4     0           1        2      2      15    15
+        read block  12 (data)
+        read block   0 (metadata)
+        read block  14 (data)
+        read block   0 (metadata)
+        read block  16 (data)
+        read block  12 (data)
+        read block   0 (metadata)
+        read block  13 (data)
+        read block   0 (metadata)
+        read block  14 (data)
+        read block   0 (metadata)
+        read block  15 (data)
+        read block   0 (metadata)
+        read block  16 (data)
+        read block   0 (metadata)
+        read block  13 (data)
+        read block  12 (data)
+        read block   0 (metadata)
+        read block  16 (data)
+        read block   0 (metadata)
+        read block  14 (data)
+        read block   0 (metadata)
+        read block  16 (data)
+  B            5     12     0           1        2      2       9     9
+        read block  17 (data)
+        read block   1 (metadata)
+        read block  23 (data)
+        read block   1 (metadata)
+        read block  28 (data)
+        read block  17 (data)
+        read block   1 (metadata)
+        read block  18 (data)
+        read block   1 (metadata)
+        read block  19 (data)
+        read block   1 (metadata)
+        read block  20 (data)
+        read block   1 (metadata)
+        read block  21 (data)
+        read block   1 (metadata)
+        read block  22 (data)
+        read block   1 (metadata)
+        read block  23 (data)
+        read block   1 (metadata)
+        read block  24 (data)
+        read block   1 (metadata)
+        read block  25 (data)
+        read block   1 (metadata)
+        read block  26 (data)
+        read block   1 (metadata)
+        read block  27 (data)
+        read block   1 (metadata)
+        read block  28 (data)
+        read block   1 (metadata)
+        read block  21 (data)
+        read block   1 (metadata)
+        read block  27 (data)
+        read block   1 (metadata)
+        read block  23 (data)
+        read block   1 (metadata)
+        read block  26 (data)
+        read block   1 (metadata)
+        read block  23 (data)
+        read block   1 (metadata)
+        read block  26 (data)
+        read block   1 (metadata)
+        read block  24 (data)
+        read block  17 (data)
+        read block   1 (metadata)
+        read block  20 (data)
+        read block   1 (metadata)
+        read block  22 (data)
+        read block   1 (metadata)
+        read block  18 (data)
+        read block   1 (metadata)
+        read block  24 (data)
+  C           12     17     0           1        2      2      23    23
+------------------------------------------------------------------------
+  TOTAL       25            0                                  47    47
+------------------------------------------------------------------------
+
+========================================================================
+  THE TABLE ITSELF
+========================================================================
+  One entry per disk block, 4 bytes each, 16 entries per block.
+  64 blocks on the volume, so the table occupies 4 blocks
+  (6.2% of the disk), allocated whether any file exists or not.
+  It lives at blocks 0..3 and is NOT freed when a file is deleted.
+------------------------------------------------------------------------
+  COST TO REACH BLOCK k, against the linked allocation it replaces
+------------------------------------------------------------------------
+  file       blocks      block 0   last block linked would be
+------------------------------------------------------------------------
+  A          8                 1            2              8
+  B          5                 1            2              5
+  C          12                1            2             12
+------------------------------------------------------------------------
+  Linked allocation would need one access per block of the chain.
+  Here the chain is in the table, so a traversal reads table
+  blocks instead of data blocks, and 16 entries share each one.
+  A real system caches the table in memory and pays nothing at
+  all, which is the whole point of moving the pointers out.
+
+------------------------------------------------------------------------
+  ADDRESSING LIMIT OF THIS METHOD
+------------------------------------------------------------------------
+  Block size 64 bytes, pointer 4 bytes, so 16 pointers per block.
+  Maximum file size         : no limit from the method itself
+------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+  SPACE
+------------------------------------------------------------------------
+  Blocks on the disk        : 64
+  In use                    : 29  (45.3%)
+  Free                      : 35
+  Largest contiguous run    : 35
+  Free but unusable for one contiguous file of 35 blocks: 0
+
+  A method that needs contiguous space can only use the largest
+  run, so 0 of those 35 free blocks are external fragmentation
+  as far as contiguous allocation is concerned. A method that can
+  scatter its blocks can use all 35.
+------------------------------------------------------------------------
+
+========================================================================
+  File Allocation Table (FAT)  vs  CONTIGUOUS ALLOCATION
+  workloads/w1-basic.txt
+========================================================================
+                                       contiguous      yours      diff
+------------------------------------------------------------------------
+  files successfully placed                     3          3        +0
+  files that could NOT be placed                0          0        +0
+  data blocks used                             25         25        +0
+  metadata blocks used                          0          4        +4
+------------------------------------------------------------------------
+  accesses, first block of each file            3          3        +0
+  accesses, middle block                        3          6        +3
+  accesses, last block                          3          6        +3
+  accesses, full sequential read               25         47       +22
+  accesses, random pattern                     25         47       +22
+------------------------------------------------------------------------
+  largest free run left                        39         35        -4
+------------------------------------------------------------------------
+  Your method needs 22 MORE accesses than contiguous for a full
+  sequential read, on the same 25 data blocks. Say what buys
+  that cost.
+========================================================================
+
+Wrote fs_report.csv
+
+$ valgrind --leak-check=full ./fssim workloads/w1-basic.txt
+==3189== Memcheck, a memory error detector
+==3189== Copyright (C) 2002-2022, and GNU GPL'd, by Julian Seward et al.
+==3189== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==3189== Command: ./fssim workloads/w1-basic.txt
+==3189== 
+========================================================================
+  File Allocation Table (FAT)
+  workload   : workloads/w1-basic.txt
+  disk       : 64 blocks of 64 bytes  (4 KiB total)
+  pointer    : 4 bytes, so 16 pointers fit in one block
+========================================================================
+
+Disk map   '.' free   A-P a file's data   a-p that file's metadata   '#' FAT
+
+    0: ####AAAA AAAABBBB BCCCCCCC CCCCC... 
+   32: ........ ........ ........ ........ 
+
+------------------------------------------------------------------------
+  file      blks  start  meta  disk accesses: first / middle / last   seq   rnd
+------------------------------------------------------------------------
+  A            8      4     0           1        2      2      15    15
+  B            5     12     0           1        2      2       9     9
+  C           12     17     0           1        2      2      23    23
+------------------------------------------------------------------------
+  TOTAL       25            0                                  47    47
+------------------------------------------------------------------------
+
+========================================================================
+  THE TABLE ITSELF
+========================================================================
+  One entry per disk block, 4 bytes each, 16 entries per block.
+  64 blocks on the volume, so the table occupies 4 blocks
+  (6.2% of the disk), allocated whether any file exists or not.
+  It lives at blocks 0..3 and is NOT freed when a file is deleted.
+------------------------------------------------------------------------
+  COST TO REACH BLOCK k, against the linked allocation it replaces
+------------------------------------------------------------------------
+  file       blocks      block 0   last block linked would be
+------------------------------------------------------------------------
+  A          8                 1            2              8
+  B          5                 1            2              5
+  C          12                1            2             12
+------------------------------------------------------------------------
+  Linked allocation would need one access per block of the chain.
+  Here the chain is in the table, so a traversal reads table
+  blocks instead of data blocks, and 16 entries share each one.
+  A real system caches the table in memory and pays nothing at
+  all, which is the whole point of moving the pointers out.
+
+------------------------------------------------------------------------
+  ADDRESSING LIMIT OF THIS METHOD
+------------------------------------------------------------------------
+  Block size 64 bytes, pointer 4 bytes, so 16 pointers per block.
+  Maximum file size         : no limit from the method itself
+------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+  SPACE
+------------------------------------------------------------------------
+  Blocks on the disk        : 64
+  In use                    : 29  (45.3%)
+  Free                      : 35
+  Largest contiguous run    : 35
+  Free but unusable for one contiguous file of 35 blocks: 0
+
+  A method that needs contiguous space can only use the largest
+  run, so 0 of those 35 free blocks are external fragmentation
+  as far as contiguous allocation is concerned. A method that can
+  scatter its blocks can use all 35.
+------------------------------------------------------------------------
+
+========================================================================
+  File Allocation Table (FAT)  vs  CONTIGUOUS ALLOCATION
+  workloads/w1-basic.txt
+========================================================================
+                                       contiguous      yours      diff
+------------------------------------------------------------------------
+  files successfully placed                     3          3        +0
+  files that could NOT be placed                0          0        +0
+  data blocks used                             25         25        +0
+  metadata blocks used                          0          4        +4
+------------------------------------------------------------------------
+  accesses, first block of each file            3          3        +0
+  accesses, middle block                        3          6        +3
+  accesses, last block                          3          6        +3
+  accesses, full sequential read               25         47       +22
+  accesses, random pattern                     25         47       +22
+------------------------------------------------------------------------
+  largest free run left                        39         35        -4
+------------------------------------------------------------------------
+  Your method needs 22 MORE accesses than contiguous for a full
+  sequential read, on the same 25 data blocks. Say what buys
+  that cost.
+========================================================================
+
+Wrote fs_report.csv
+==3189== 
+==3189== HEAP SUMMARY:
+==3189==     in use at exit: 0 bytes in 0 blocks
+==3189==   total heap usage: 9 allocs, 9 frees, 44,888 bytes allocated
+==3189== 
+==3189== All heap blocks were freed -- no leaks are possible
+==3189== 
+==3189== For lists of detected and suppressed errors, rerun with: -s
+==3189== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
+

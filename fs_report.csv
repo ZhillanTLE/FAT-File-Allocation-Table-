@@ -1,0 +1,4 @@
+workload,method,file,data_blocks,meta_blocks,acc_first,acc_middle,acc_last,acc_sequential,acc_random
+workloads/w1-basic.txt,File Allocation Table (FAT),A,8,0,1,2,2,15,15
+workloads/w1-basic.txt,File Allocation Table (FAT),B,5,0,1,2,2,9,9
+workloads/w1-basic.txt,File Allocation Table (FAT),C,12,0,1,2,2,23,23
