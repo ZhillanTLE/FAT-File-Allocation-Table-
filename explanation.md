@@ -201,5 +201,5 @@ time is actually spent.
 
 | Name | NPM | Part |
 |---|---|---|
-| _(name)_ | _(NPM)_ | _(part)_ |
-| _(name)_ | _(NPM)_ | _(part)_ |
+| Zhillan Baniaksa | 2506637174 | Set up the starter kit and the repo, captured the full run (`sample_output.txt` and `fs_report.csv`), and wrote this explanation |
+| Maglio Razzy Effendy | 2506553616 | Wrote the FAT code in `fssim.c`: `fs_allocate()`, `fs_map()`, `fs_max_file_blocks()` and `print_topic_extra()` |
